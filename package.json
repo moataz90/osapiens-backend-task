@@ -1,7 +1,10 @@
 {
   "scripts": {
     "start": "ts-node src/index.ts",
-    "dev": "nodemon --watch src --ext ts --exec ts-node src/index.ts"
+    "build": "tsc",
+    "dev": "nodemon --watch src --ext ts --exec ts-node src/index.ts",
+    "smoke:workflow": "node scripts/workflow-smoke-test.js",
+    "smoke:workflow:local": "node scripts/workflow-smoke-local.js"
   },
   "dependencies": {
     "@turf/turf": "^7.1.0",

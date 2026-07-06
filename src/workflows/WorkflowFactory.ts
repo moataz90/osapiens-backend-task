@@ -15,6 +15,7 @@ export enum WorkflowStatus {
 interface WorkflowStep {
     taskType: string;
     stepNumber: number;
+    dependsOn?: number | string;
 }
 
 interface WorkflowDefinition {
@@ -54,6 +55,42 @@ export class WorkflowFactory {
             task.workflow = savedWorkflow;
             return task;
         });
+
+        await taskRepository.save(tasks);
+
+        const taskByStepNumber = new Map<number, Task>();
+        const taskByType = new Map<string, Task[]>();
+
+        tasks.forEach((task) => {
+            taskByStepNumber.set(task.stepNumber, task);
+            const sameTypeTasks = taskByType.get(task.taskType) || [];
+            sameTypeTasks.push(task);
+            taskByType.set(task.taskType, sameTypeTasks);
+        });
+
+        for (let i = 0; i < workflowDef.steps.length; i++) {
+            const step = workflowDef.steps[i];
+            if (!step.dependsOn) {
+                continue;
+            }
+
+            const currentTask = tasks[i];
+            let dependencyTask: Task | undefined;
+
+            if (typeof step.dependsOn === 'number') {
+                dependencyTask = taskByStepNumber.get(step.dependsOn);
+            } else {
+                dependencyTask = (taskByType.get(step.dependsOn) || [])[0];
+            }
+
+            if (!dependencyTask) {
+                throw new Error(
+                    `Invalid dependsOn value '${step.dependsOn}' for stepNumber ${step.stepNumber}`
+                );
+            }
+
+            currentTask.dependency = dependencyTask;
+        }
 
         await taskRepository.save(tasks);
 

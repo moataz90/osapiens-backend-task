@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, JoinColumn, RelationId } from 'typeorm';
 import { Workflow } from './Workflow';
 import {TaskStatus} from "../workers/taskRunner";
 
@@ -22,11 +22,24 @@ export class Task {
     @Column({ nullable: true })
     resultId?: string;
 
+    @Column({ nullable: true, type: 'text' })
+    output?: string | null;
+
     @Column()
     taskType!: string;
 
     @Column({ default: 1 })
     stepNumber!: number;
+
+    @ManyToOne(() => Task, task => task.dependents, { nullable: true })
+    @JoinColumn({ name: 'dependencyTaskId' })
+    dependency?: Task | null;
+
+    @OneToMany(() => Task, task => task.dependency)
+    dependents?: Task[];
+
+    @RelationId((task: Task) => task.dependency)
+    dependencyTaskId?: string | null;
 
     @ManyToOne(() => Workflow, workflow => workflow.tasks)
     workflow!: Workflow;
