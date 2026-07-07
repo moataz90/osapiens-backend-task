@@ -171,7 +171,7 @@ src
    - `TaskRunner` runs the corresponding job (e.g., data analysis, email notification) and updates states.
    - Once tasks are done, the workflow is marked as `completed`.
 
-### **Coding Challenge Tasks for the Interviewee**
+### **Coding Challenge Tasks**
 
 The following tasks must be completed to enhance the backend system:
 
@@ -332,3 +332,199 @@ Implement an API endpoint to retrieve the final results of a completed workflow.
   - Document the API endpoints with request and response examples.
 
 ---
+
+## Implementation Notes
+
+The coding challenge tasks are implemented with the following task types:
+
+- `analysis`
+- `notification`
+- `polygonArea`
+- `reportGeneration`
+
+The system now supports:
+
+- task-level dependency links (`dependsOn` in YAML)
+- task-level output persistence (`Task.output`)
+- workflow-level aggregated results (`Workflow.finalResult`)
+- workflow status and results endpoints
+
+## Testing the New Features
+
+### 1. Configure a Workflow with Dependencies
+
+Use a workflow YAML similar to this:
+
+```yaml
+name: "enhanced_workflow"
+steps:
+   - taskType: "polygonArea"
+      stepNumber: 1
+   - taskType: "analysis"
+      stepNumber: 2
+      dependsOn: 1
+   - taskType: "reportGeneration"
+      stepNumber: 3
+      dependsOn: 2
+```
+
+Notes:
+
+- `dependsOn` can reference a `stepNumber`.
+- A dependent task stays queued until its dependency is completed.
+
+### 2. Start the Application
+
+```bash
+npm install
+npm run build
+npm start
+```
+
+### 3. Create a Workflow
+
+```bash
+curl -X POST http://localhost:3000/analysis \
+   -H "Content-Type: application/json" \
+   -d '{
+      "clientId": "client123",
+      "geoJson": {
+         "type": "Polygon",
+         "coordinates": [
+            [
+               [-63.624885020050996, -10.311050368263523],
+               [-63.624885020050996, -10.367865108370523],
+               [-63.61278302732815, -10.367865108370523],
+               [-63.61278302732815, -10.311050368263523],
+               [-63.624885020050996, -10.311050368263523]
+            ]
+         ]
+      }
+   }'
+```
+
+Expected behavior:
+
+- `polygonArea` computes area in square meters and stores it in task output.
+- `analysis` runs after dependency completion.
+- `reportGeneration` aggregates outputs from preceding tasks.
+- workflow `finalResult` is stored when workflow reaches a terminal state.
+
+### 4. Validate Invalid GeoJSON Handling
+
+Use an invalid payload for `geoJson` (malformed JSON or non-polygon geometry). The `polygonArea` task should fail, and failure information should be included in task output and workflow `finalResult`.
+
+### 5. Run the Automated Smoke Test
+
+Use the one-command smoke test to validate the full happy path:
+
+```bash
+npm run smoke:workflow
+```
+
+What it verifies:
+
+- workflow creation via `POST /analysis`
+- polling via `GET /workflow/:id/status` until terminal state
+- final result retrieval via `GET /workflow/:id/results`
+- presence of `polygonArea`, `analysis`, and `reportGeneration` task outputs in `finalResult`
+
+Optional environment variables:
+
+- `BASE_URL` (default: `http://localhost:3000`)
+- `MAX_POLLS` (default: `30`)
+- `POLL_INTERVAL_MS` (default: `1000`)
+
+Example:
+
+```bash
+BASE_URL=http://localhost:3000 MAX_POLLS=40 POLL_INTERVAL_MS=1500 npm run smoke:workflow
+```
+
+## Workflow API Endpoints
+
+### GET /workflow/:id/status
+
+Returns workflow progress counters.
+
+Example request:
+
+```bash
+curl http://localhost:3000/workflow/<workflow-id>/status
+```
+
+Example success response:
+
+```json
+{
+   "workflowId": "3433c76d-f226-4c91-afb5-7dfc7accab24",
+   "status": "in_progress",
+   "completedTasks": 2,
+   "totalTasks": 3
+}
+```
+
+Error response when workflow does not exist:
+
+```json
+{
+   "message": "Workflow not found"
+}
+```
+
+### GET /workflow/:id/results
+
+Returns final aggregated workflow results.
+
+Example request:
+
+```bash
+curl http://localhost:3000/workflow/<workflow-id>/results
+```
+
+Example success response:
+
+```json
+{
+   "workflowId": "3433c76d-f226-4c91-afb5-7dfc7accab24",
+   "status": "completed",
+   "finalResult": {
+      "workflowId": "3433c76d-f226-4c91-afb5-7dfc7accab24",
+      "status": "completed",
+      "summary": {
+         "totalTasks": 3,
+         "completedTasks": 3,
+         "failedTasks": 0
+      },
+      "tasks": [
+         {
+            "taskId": "task-1",
+            "taskType": "polygonArea",
+            "stepNumber": 1,
+            "status": "completed",
+            "output": {
+               "areaSqMeters": 1770948.12
+            }
+         }
+      ]
+   }
+}
+```
+
+Error responses:
+
+- `404` when workflow does not exist
+
+```json
+{
+   "message": "Workflow not found"
+}
+```
+
+- `400` when workflow is not completed yet
+
+```json
+{
+   "message": "Workflow is not yet completed"
+}
+```
